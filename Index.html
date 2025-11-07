@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dodge Survival</title>
+  <style>
+    html,body{height:100%;margin:0;background:#0b1220;display:flex;align-items:center;justify-content:center;font-family:sans-serif;color:#e2e8f0}
+    canvas{background:#071729;border-radius:8px;display:block}
+    .hud{position:absolute;top:20px;left:50%;transform:translateX(-50%);text-align:center}
+    .hud h1{margin:0;font-size:20px;color:#a5f3fc}
+    .hud p{margin:4px 0;font-size:14px;color:#94a3b8}
+    button{margin-top:10px;padding:6px 12px;border:0;border-radius:6px;background:#1e293b;color:white;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <h1>⏱️ Survive!</h1>
+    <p>Time: <span id="time">0.000</span> s</p>
+    <p>Best: <span id="best">—</span></p>
+    <button id="restart">Restart</button>
+  </div>
+  <canvas id="gameCanvas" width="600" height="400"></canvas>
+  <script>
+    const canvas=document.getElementById('gameCanvas');
+    const ctx=canvas.getContext('2d');
+    const timeEl=document.getElementById('time');
+    const bestEl=document.getElementById('best');
+    const restart=document.getElementById('restart');
+    const BEST_KEY='dodge_best_time';
+
+    let player={x:280,y:180,w:20,h:20,speed:250};
+    let blocks=[];
+    let keys={};
+    let start=null,alive=true,best=parseFloat(localStorage.getItem(BEST_KEY))||null;
+
+    function format(t){return t.toFixed(3);}    
+
+    function spawnBlock(){
+      const size=20+Math.random()*20;
+      const side=Math.floor(Math.random()*4);
+      let x,y,vx,vy;
+      if(side===0){x=Math.random()*canvas.width;y=-size;vx=0;vy=1;}
+      else if(side===1){x=Math.random()*canvas.width;y=canvas.height;vx=0;vy=-1;}
+      else if(side===2){x=-size;y=Math.random()*canvas.height;vx=1;vy=0;}
+      else{x=canvas.width;y=Math.random()*canvas.height;vx=-1;vy=0;}
+      blocks.push({x,y,w:size,h:size,vx,vy});
+    }
+
+    function reset(){
+      player={x:280,y:180,w:20,h:20,speed:250};
+      blocks=[];start=null;alive=true;timeEl.textContent='0.000';
+      loop(performance.now());
+    }
+
+    function update(dt,elapsed){
+      // difficulty increases every second
+      const difficulty=1+elapsed*0.2;
+
+      let dx=0,dy=0;
+      if(keys.ArrowLeft||keys.a)dx=-1;
+      if(keys.ArrowRight||keys.d)dx=1;
+      if(keys.ArrowUp||keys.w)dy=-1;
+      if(keys.ArrowDown||keys.s)dy=1;
+      const len=Math.hypot(dx,dy)||1;
+      player.x+=dx/len*player.speed*dt;
+      player.y+=dy/len*player.speed*dt;
+      player.x=Math.max(0,Math.min(canvas.width-player.w,player.x));
+      player.y=Math.max(0,Math.min(canvas.height-player.h,player.y));
+
+      if(Math.random()<0.02*difficulty)spawnBlock();
+
+      blocks.forEach(b=>{
+        b.x+=b.vx*100*dt*difficulty;
+        b.y+=b.vy*100*dt*difficulty;
+        b.w+=0.02*difficulty; b.h+=0.02*difficulty;
+      });
+      blocks=blocks.filter(b=>b.x>-100&&b.x<canvas.width+100&&b.y>-100&&b.y<canvas.height+100);
+
+      for(let b of blocks){
+        if(aabb(player,b)){alive=false;break;}
+      }
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle='#60a5fa';ctx.fillRect(player.x,player.y,player.w,player.h);
+      ctx.fillStyle='#ef4444';blocks.forEach(b=>ctx.fillRect(b.x,b.y,b.w,b.h));
+    }
+
+    function aabb(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;}
+
+    function loop(now){
+      if(!start)start=now;
+      const dt=(now-(loop.last||now))/1000;loop.last=now;
+      if(alive){
+        const elapsed=(now-start)/1000;
+        update(dt,elapsed);
+        draw();
+        timeEl.textContent=format(elapsed);
+        requestAnimationFrame(loop);
+      }else{
+        const elapsed=(loop.last-start)/1000;
+        if(!best||elapsed>best){best=elapsed;localStorage.setItem(BEST_KEY,best);}
+        bestEl.textContent=format(best);
+        ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.fillStyle='white';ctx.font='20px sans-serif';ctx.fillText('You survived '+format(elapsed)+' s',180,200);
+      }
+    }
+
+    window.addEventListener('keydown',e=>keys[e.key]=true);
+    window.addEventListener('keyup',e=>keys[e.key]=false);
+    restart.addEventListener('click',reset);
+
+    if(best)bestEl.textContent=format(best);
+    reset();
+  </script>
+</body>
+</html>
